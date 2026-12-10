@@ -32,6 +32,7 @@ pub mod radeon;
 pub mod runtime_pm;
 pub mod snd;
 pub mod sys_devices;
+pub mod thelio_led;
 pub mod util;
 pub mod wifi;
 
