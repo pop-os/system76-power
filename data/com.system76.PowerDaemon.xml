@@ -7,9 +7,9 @@
     </method>
 
     <method name="Balanced"></method>
-    
+
     <method name="Battery"></method>
-    
+
     <method name="Performance"></method>
 
     <method name="GetExternalDisplaysRequireDGPU">
@@ -27,11 +27,11 @@
     <method name="GetChargeProfiles">
       <arg name="profiles" type="aa{sv}" direction="out"/>
     </method>
-    
+
     <method name="GetDefaultGraphics">
       <arg name="vendor" type="s" direction="out"/>
     </method>
-    
+
     <method name="GetGraphics">
       <arg name="vendor" type="s" direction="out"/>
     </method>
@@ -47,7 +47,7 @@
     <method name="SetGraphicsPower">
       <arg name="power" type="b" direction="in"/>
     </method>
-    
+
     <method name="GetSwitchable">
       <arg name="switchable" type="b" direction="out"/>
     </method>
@@ -55,7 +55,18 @@
     <method name="GetDesktop">
       <arg name="desktop" type="b" direction="out"/>
     </method>
-    
+
+    <method name="GetThelioLed">
+      <arg name="name" type="s" direction="in"/>
+      <arg name="brightness_mode" type="(yy)" direction="out"/>
+    </method>
+
+    <method name="SetThelioLed">
+        <arg name="name" type="s" direction="in"/>
+        <arg name="brightness" type="y" direction="in"/>
+        <arg name="mode" type="y" direction="in"/>
+    </method>
+
     <signal name="HotPlugDetect">
       <arg name="port" type="t"/>
     </signal>

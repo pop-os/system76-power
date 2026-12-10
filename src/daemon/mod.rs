@@ -30,6 +30,7 @@ use crate::{
     hotplug::{mux, Detect, HotPlugDetect},
     kernel_parameters::{KernelParameter, NmiWatchdog},
     runtime_pm::{runtime_pm_quirks, thunderbolt_hotplug_wakeup},
+    thelio_led::{get_thelio_led, set_thelio_led},
     DBUS_NAME, DBUS_PATH,
 };
 
@@ -38,6 +39,7 @@ use self::profiles::{balanced, battery, performance};
 
 use system76_power_zbus::ChargeProfile;
 
+const THELIO_LED_POLICY: &str = "com.system76.powerdaemon.set-thelio-led";
 const THRESHOLD_POLICY: &str = "com.system76.powerdaemon.set-charge-thresholds";
 const NET_HADESS_POWER_PROFILES_DBUS_NAME: &str = "net.hadess.PowerProfiles";
 const NET_HADESS_POWER_PROFILES_DBUS_PATH: &str = "/net/hadess/PowerProfiles";
@@ -66,16 +68,18 @@ async fn signal_handling() {
 static PCI_RUNTIME_PM: AtomicBool = AtomicBool::new(false);
 
 // TODO: Whitelist system76 hardware that's known to work with this setting.
-pub(crate) fn pci_runtime_pm_support() -> bool { PCI_RUNTIME_PM.load(Ordering::SeqCst) }
+pub(crate) fn pci_runtime_pm_support() -> bool {
+    PCI_RUNTIME_PM.load(Ordering::SeqCst)
+}
 
 struct PowerDaemon {
-    initial_set:    bool,
-    graphics:       Graphics,
-    power_profile:  String,
+    initial_set: bool,
+    graphics: Graphics,
+    power_profile: String,
     profile_errors: Vec<ProfileError>,
-    held_profiles:  Vec<(u32, &'static str, String, String)>,
-    profile_ids:    u32,
-    connections:    Option<(zbus::Connection, zbus::Connection, zbus::Connection)>,
+    held_profiles: Vec<(u32, &'static str, String, String)>,
+    profile_ids: u32,
+    connections: Option<(zbus::Connection, zbus::Connection, zbus::Connection)>,
 }
 
 impl PowerDaemon {
@@ -339,6 +343,53 @@ impl System76Power {
         Ok(get_charge_profiles())
     }
 
+    #[dbus_interface(out_args("brightness", "mode"))]
+    async fn get_thelio_led(&mut self, name: &str) -> zbus::fdo::Result<(u8, u8)> {
+        get_thelio_led(name).map_err(zbus_error_from_display)
+    }
+
+    async fn set_thelio_led(
+        &mut self,
+        name: &str,
+        brightness: u8,
+        mode: u8,
+    ) -> zbus::fdo::Result<()> {
+        let connection = zbus::Connection::system().await?;
+        let polkit = zbus_polkit::policykit1::AuthorityProxy::new(&connection)
+            .await
+            .context("could not connect to polkit authority daemon")
+            .map_err(zbus_error_from_display)?;
+
+        let pid = std::process::id();
+
+        let permitted = if pid == 0 {
+            true
+        } else {
+            let subject = zbus_polkit::policykit1::Subject::new_for_owner(pid, None, None)
+                .context("could not create policykit1 subject")
+                .map_err(zbus_error_from_display)?;
+
+            polkit
+                .check_authorization(
+                    &subject,
+                    THELIO_LED_POLICY,
+                    &std::collections::HashMap::new(),
+                    Default::default(),
+                    "",
+                )
+                .await
+                .context("could not check policykit authorization")
+                .map_err(zbus_error_from_display)?
+                .is_authorized
+        };
+
+        if permitted {
+            set_thelio_led(name, brightness, mode).map_err(zbus_error_from_display)
+        } else {
+            Err(zbus_error_from_display("Operation not permitted by Polkit"))
+        }
+    }
+
     #[dbus_interface(signal)]
     async fn hot_plug_detect(context: &zbus::SignalContext<'_>, port: u64) -> zbus::Result<()>;
 
@@ -468,19 +519,29 @@ impl UPowerPowerProfiles {
     }
 
     #[dbus_interface(property)]
-    async fn performance_degraded(&self) -> &str { "" }
+    async fn performance_degraded(&self) -> &str {
+        ""
+    }
 
     #[dbus_interface(property)]
-    async fn performance_inhibited(&self) -> &str { "" }
+    async fn performance_inhibited(&self) -> &str {
+        ""
+    }
 
     #[dbus_interface(property)]
-    async fn active_profile_holds(&self) -> Vec<HashMap<String, zvariant::Value>> { Vec::new() }
+    async fn active_profile_holds(&self) -> Vec<HashMap<String, zvariant::Value>> {
+        Vec::new()
+    }
 
     #[dbus_interface(property)]
-    async fn actions(&self) -> Vec<String> { vec![] }
+    async fn actions(&self) -> Vec<String> {
+        vec![]
+    }
 
     #[dbus_interface(property)]
-    async fn version(&self) -> &str { "system76-power 1.2.1" }
+    async fn version(&self) -> &str {
+        "system76-power 1.2.1"
+    }
 }
 
 pub struct NetHadessPowerProfiles(UPowerPowerProfiles);
@@ -488,7 +549,9 @@ pub struct NetHadessPowerProfiles(UPowerPowerProfiles);
 #[zbus::dbus_interface(name = "net.hadess.PowerProfiles")]
 impl NetHadessPowerProfiles {
     #[dbus_interface(property)]
-    async fn active_profile(&self) -> &str { self.0.active_profile().await }
+    async fn active_profile(&self) -> &str {
+        self.0.active_profile().await
+    }
 
     #[dbus_interface(property)]
     async fn set_active_profile(&mut self, profile: &str) {
@@ -496,7 +559,9 @@ impl NetHadessPowerProfiles {
     }
 
     #[dbus_interface(property)]
-    async fn performance_inhibited(&self) -> &str { self.0.performance_inhibited().await }
+    async fn performance_inhibited(&self) -> &str {
+        self.0.performance_inhibited().await
+    }
 
     #[dbus_interface(property)]
     async fn profiles(&self) -> Vec<HashMap<&'static str, zvariant::Value>> {
@@ -504,7 +569,9 @@ impl NetHadessPowerProfiles {
     }
 
     #[dbus_interface(property)]
-    async fn actions(&self) -> Vec<String> { self.0.actions().await }
+    async fn actions(&self) -> Vec<String> {
+        self.0.actions().await
+    }
 }
 
 #[tokio::main(flavor = "current_thread")]
