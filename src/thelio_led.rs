@@ -46,12 +46,19 @@ pub(crate) fn get_thelio_led(name: &str) -> anyhow::Result<(u8, u8)> {
     Ok((brightness, mode))
 }
 
-pub(crate) fn set_thelio_led(name: &str, brightness: u8, mode: u8) -> anyhow::Result<()> {
+pub(crate) fn set_thelio_led(
+    name: &str,
+    brightness: u8,
+    mode: u8,
+    save: bool,
+) -> anyhow::Result<()> {
     let paths = SysfsPaths::new(name)?;
 
     fs::write(&paths.brightness, format!("{}", brightness))?;
     fs::write(&paths.mode, format!("{}", mode))?;
-    fs::write(&paths.save, "1")?;
+    if save {
+        fs::write(&paths.save, "1")?;
+    }
 
     Ok(())
 }
