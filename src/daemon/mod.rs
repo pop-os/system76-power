@@ -301,8 +301,11 @@ impl System76Power {
         get_charge_thresholds().map_err(zbus_error_from_display)
     }
 
-    async fn set_charge_thresholds(&mut self, thresholds: (u8, u8)) -> zbus::fdo::Result<()> {
-        let connection = zbus::Connection::system().await?;
+    async fn set_charge_thresholds(
+        &mut self,
+        #[zbus(connection)] connection: &zbus::Connection,
+        thresholds: (u8, u8),
+    ) -> zbus::fdo::Result<()> {
         let polkit = zbus_polkit::policykit1::AuthorityProxy::new(&connection)
             .await
             .context("could not connect to polkit authority daemon")
@@ -350,11 +353,11 @@ impl System76Power {
 
     async fn set_thelio_led(
         &mut self,
+        #[zbus(connection)] connection: &zbus::Connection,
         name: &str,
         brightness: u8,
         mode: u8,
     ) -> zbus::fdo::Result<()> {
-        let connection = zbus::Connection::system().await?;
         let polkit = zbus_polkit::policykit1::AuthorityProxy::new(&connection)
             .await
             .context("could not connect to polkit authority daemon")
