@@ -498,7 +498,7 @@ impl UPowerPowerProfiles {
     }
 
     #[dbus_interface(property)]
-    async fn profiles(&self) -> Vec<HashMap<&'static str, zvariant::Value>> {
+    async fn profiles(&self) -> Vec<HashMap<&'static str, zvariant::Value<'_>>> {
         vec![
             {
                 let mut map = HashMap::new();
@@ -529,7 +529,7 @@ impl UPowerPowerProfiles {
     }
 
     #[dbus_interface(property)]
-    async fn active_profile_holds(&self) -> Vec<HashMap<String, zvariant::Value>> {
+    async fn active_profile_holds(&self) -> Vec<HashMap<String, zvariant::Value<'_>>> {
         Vec::new()
     }
 
@@ -564,7 +564,7 @@ impl NetHadessPowerProfiles {
     }
 
     #[dbus_interface(property)]
-    async fn profiles(&self) -> Vec<HashMap<&'static str, zvariant::Value>> {
+    async fn profiles(&self) -> Vec<HashMap<&'static str, zvariant::Value<'_>>> {
         self.0.profiles().await
     }
 
