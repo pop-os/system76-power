@@ -301,8 +301,11 @@ impl System76Power {
         get_charge_thresholds().map_err(zbus_error_from_display)
     }
 
-    async fn set_charge_thresholds(&mut self, thresholds: (u8, u8)) -> zbus::fdo::Result<()> {
-        let connection = zbus::Connection::system().await?;
+    async fn set_charge_thresholds(
+        &mut self,
+        #[zbus(connection)] connection: &zbus::Connection,
+        thresholds: (u8, u8),
+    ) -> zbus::fdo::Result<()> {
         let polkit = zbus_polkit::policykit1::AuthorityProxy::new(&connection)
             .await
             .context("could not connect to polkit authority daemon")
@@ -350,44 +353,24 @@ impl System76Power {
 
     async fn set_thelio_led(
         &mut self,
+        #[zbus(connection)] connection: &zbus::Connection,
         name: &str,
         brightness: u8,
         mode: u8,
     ) -> zbus::fdo::Result<()> {
-        let connection = zbus::Connection::system().await?;
-        let polkit = zbus_polkit::policykit1::AuthorityProxy::new(&connection)
-            .await
-            .context("could not connect to polkit authority daemon")
-            .map_err(zbus_error_from_display)?;
+        check_set_thelio_led_permitted(connection).await?;
+        set_thelio_led(name, brightness, mode, true).map_err(zbus_error_from_display)
+    }
 
-        let pid = std::process::id();
-
-        let permitted = if pid == 0 {
-            true
-        } else {
-            let subject = zbus_polkit::policykit1::Subject::new_for_owner(pid, None, None)
-                .context("could not create policykit1 subject")
-                .map_err(zbus_error_from_display)?;
-
-            polkit
-                .check_authorization(
-                    &subject,
-                    THELIO_LED_POLICY,
-                    &std::collections::HashMap::new(),
-                    Default::default(),
-                    "",
-                )
-                .await
-                .context("could not check policykit authorization")
-                .map_err(zbus_error_from_display)?
-                .is_authorized
-        };
-
-        if permitted {
-            set_thelio_led(name, brightness, mode).map_err(zbus_error_from_display)
-        } else {
-            Err(zbus_error_from_display("Operation not permitted by Polkit"))
-        }
+    async fn set_thelio_led_no_save(
+        &mut self,
+        #[zbus(connection)] connection: &zbus::Connection,
+        name: &str,
+        brightness: u8,
+        mode: u8,
+    ) -> zbus::fdo::Result<()> {
+        check_set_thelio_led_permitted(connection).await?;
+        set_thelio_led(name, brightness, mode, false).map_err(zbus_error_from_display)
     }
 
     #[dbus_interface(signal)]
@@ -398,6 +381,42 @@ impl System76Power {
         context: &zbus::SignalContext<'_>,
         profile: &str,
     ) -> zbus::Result<()>;
+}
+
+async fn check_set_thelio_led_permitted(connection: &zbus::Connection) -> zbus::fdo::Result<()> {
+    let pid = std::process::id();
+
+    let permitted = if pid == 0 {
+        true
+    } else {
+        let polkit = zbus_polkit::policykit1::AuthorityProxy::new(connection)
+            .await
+            .context("could not connect to polkit authority daemon")
+            .map_err(zbus_error_from_display)?;
+
+        let subject = zbus_polkit::policykit1::Subject::new_for_owner(pid, None, None)
+            .context("could not create policykit1 subject")
+            .map_err(zbus_error_from_display)?;
+
+        polkit
+            .check_authorization(
+                &subject,
+                THELIO_LED_POLICY,
+                &std::collections::HashMap::new(),
+                Default::default(),
+                "",
+            )
+            .await
+            .context("could not check policykit authorization")
+            .map_err(zbus_error_from_display)?
+            .is_authorized
+    };
+
+    if permitted {
+        Ok(())
+    } else {
+        Err(zbus_error_from_display("Operation not permitted by Polkit"))
+    }
 }
 
 struct UPowerPowerProfiles(Arc<Mutex<PowerDaemon>>);
@@ -498,7 +517,7 @@ impl UPowerPowerProfiles {
     }
 
     #[dbus_interface(property)]
-    async fn profiles(&self) -> Vec<HashMap<&'static str, zvariant::Value>> {
+    async fn profiles(&self) -> Vec<HashMap<&'static str, zvariant::Value<'_>>> {
         vec![
             {
                 let mut map = HashMap::new();
@@ -529,7 +548,7 @@ impl UPowerPowerProfiles {
     }
 
     #[dbus_interface(property)]
-    async fn active_profile_holds(&self) -> Vec<HashMap<String, zvariant::Value>> {
+    async fn active_profile_holds(&self) -> Vec<HashMap<String, zvariant::Value<'_>>> {
         Vec::new()
     }
 
@@ -564,7 +583,7 @@ impl NetHadessPowerProfiles {
     }
 
     #[dbus_interface(property)]
-    async fn profiles(&self) -> Vec<HashMap<&'static str, zvariant::Value>> {
+    async fn profiles(&self) -> Vec<HashMap<&'static str, zvariant::Value<'_>>> {
         self.0.profiles().await
     }
 
